@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Vale's Shoop</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{font-family:Arial;background:#fff0f5;margin:0;padding:10px}
+.header{display:flex;align-items:center;background:#c2185b;color:white;padding:10px}
+.logo{width:50px;height:50px;border-radius:50%;margin-right:10px}
+
+input,button{padding:8px;margin:5px}
+button{cursor:pointer}
+
+.card{background:white;margin:10px;padding:10px;border-radius:10px}
+
+.abc{
+position:fixed;
+bottom:0;
+width:100%;
+background:#c2185b;
+display:flex;
+flex-wrap:wrap;
+justify-content:center;
+}
+.abc span{
+color:white;
+margin:3px;
+font-size:12px;
+cursor:pointer;
+}
+
+.modal{
+position:fixed;
+top:0;left:0;
+width:100%;height:100%;
+background:rgba(0,0,0,0.6);
+display:none;
+justify-content:center;
+align-items:center;
+}
+.modal-content{
+background:white;
+padding:15px;
+border-radius:10px;
+width:90%;
+max-height:80%;
+overflow:auto;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<img src="logo.png" class="logo">
+<h2>Vale's Shoop</h2>
+</div>
+
+<input id="nombre" placeholder="Nombre">
+<input id="deuda" type="number" placeholder="Deuda">
+<button onclick="agregar()">Agregar</button>
+
+<input id="busqueda" placeholder="Buscar" oninput="mostrar()">
+
+<div id="lista"></div>
+<div class="abc" id="abc"></div>
+
+<script>
+let clientes = JSON.parse(localStorage.getItem("clientes")) || [];
+
+function guardar(){
+localStorage.setItem("clientes", JSON.stringify(clientes));
+}
+
+function fecha(){
+return new Date().toLocaleString();
+}
+
+function id(){
+return Date.now().toString();
+}
+
+// ABC
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(l=>{
+let s=document.createElement("span");
+s.textContent=l;
+s.onclick=()=>filtrar(l);
+abc.appendChild(s);
+});
+
+// AGREGAR
+function agregar(){
+if(!nombre.value || !deuda.value) return;
+
+let c = clientes.find(x=>x.n.toLowerCase()==nombre.value.toLowerCase());
+
+if(c){
+let d=+deuda.value;
+c.t+=d;
+c.r+=d;
+c.mov.push({t:"deuda",m:d,f:fecha()});
+}else{
+clientes.push({
+id:id(),
+n:nombre.value,
+t:+deuda.value,
+a:0,
+r:+deuda.value,
+mov:[{t:"deuda",m:+deuda.value,f:fecha()}]
+});
+}
+
+guardar();
+mostrar();
+}
+
+// MOSTRAR
+function mostrar(){
+lista.innerHTML="";
+
+let f = busqueda.value.toLowerCase();
+
+clientes
+.filter(c=>c.n.toLowerCase().includes(f))
+.sort((a,b)=>a.n.localeCompare(b.n))
+.forEach(c=>{
+let card=document.createElement("div");
+card.className="card";
+
+card.innerHTML=`
+<b>${c.n}</b><br>
+Total: $${c.t}<br>
+Abonado: $${c.a}<br>
+Falta: $${c.r}<br>
+
+<input id="a${c.id}" type="number" placeholder="Abono">
+<button onclick="abonar('${c.id}')">💵</button>
+
+<input id="d${c.id}" type="number" placeholder="Deuda">
+<button onclick="deudaMas('${c.id}')">➕</button>
+
+<button onclick="pdf('${c.id}')">📄 PDF</button>
+<button onclick="borrar('${c.id}')">🗑️</button>
+`;
+
+lista.appendChild(card);
+});
+}
+
+// FUNCIONES
+function abonar(id){
+let v=+document.getElementById("a"+id).value;
+if(!v)return;
+
+let c=clientes.find(x=>x.id==id);
+c.a+=v; c.r-=v;
+c.mov.push({t:"abono",m:v,f:fecha()});
+
+guardar(); mostrar();
+}
+
+function deudaMas(id){
+let v=+document.getElementById("d"+id).value;
+if(!v)return;
+
+let c=clientes.find(x=>x.id==id);
+c.t+=v; c.r+=v;
+c.mov.push({t:"deuda",m:v,f:fecha()});
+
+guardar(); mostrar();
+}
+
+function borrar(id){
+clientes=clientes.filter(c=>c.id!=id);
+guardar(); mostrar();
+}
+
+// 🔤 FILTRO CON BOTONES (YA BIEN)
+function filtrar(l){
+lista.innerHTML="";
+
+let titulo=document.createElement("h3");
+titulo.textContent=l;
+lista.appendChild(titulo);
+
+clientes
+.filter(c=>c.n.toUpperCase().startsWith(l))
+.sort((a,b)=>a.n.localeCompare(b.n))
+.forEach(c=>{
+let card=document.createElement("div");
+card.className="card";
+
+card.innerHTML=`
+<b>${c.n}</b><br>
+Total: $${c.t}<br>
+Abonado: $${c.a}<br>
+Falta: $${c.r}<br>
+
+<input id="a${c.id}" type="number" placeholder="Abono">
+<button onclick="abonar('${c.id}')">💵</button>
+
+<input id="d${c.id}" type="number" placeholder="Deuda">
+<button onclick="deudaMas('${c.id}')">➕</button>
+
+<button onclick="pdf('${c.id}')">📄 PDF</button>
+<button onclick="borrar('${c.id}')">🗑️</button>
+`;
+
+lista.appendChild(card);
+});
+}
+
+// 📄 PDF PRO
+function pdf(id){
+const { jsPDF } = window.jspdf;
+let doc = new jsPDF();
+
+let c = clientes.find(x=>x.id==id);
+
+// TÍTULO
+doc.setFontSize(18);
+doc.text("Vale's Shoop", 105, 15, { align: "center" });
+
+// SUBTÍTULO
+doc.setFontSize(12);
+doc.text("Ticket de cliente", 105, 25, { align: "center" });
+
+doc.line(10, 30, 200, 30);
+
+// CLIENTE
+doc.text("Cliente: " + c.n, 10, 40);
+
+let y = 50;
+
+// MOVIMIENTOS
+c.mov.forEach(m=>{
+doc.text(`${m.t} - $${m.m}`, 10, y);
+y+=10;
+});
+
+doc.line(10, y, 200, y);
+
+// TOTAL
+doc.setFontSize(14);
+doc.text("Total restante: $" + c.r, 10, y+10);
+
+// FECHA
+doc.setFontSize(10);
+doc.text("Generado: " + new Date().toLocaleString(), 10, y+20);
+
+doc.save(c.n+"_ticket.pdf");
+}
+
+// AUTO GUARDADO
+window.addEventListener("beforeunload", guardar);
+setInterval(guardar,5000);
+
+mostrar();
+</script>
+
+</body>
+</html>
